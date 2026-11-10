@@ -490,7 +490,7 @@ function renderAll() {
                        : pct >= 70   ? '#c0152a'
                        :               '#dc2626';
         const barW = pct !== null ? Math.min(pct, 100)
-                   : maxVal > 0   ? Math.round(val / regionMax * 100) : 0;
+                   : maxVal > 0   ? Math.round(val / maxVal * 100) : 0;
         return `
           <div class="rep-row">
             <span class="rep-name">${name}</span>
