@@ -201,7 +201,7 @@ body {
     <div class="header-dot"></div>
     <div>
       <div class="header-title">大法業績日報</div>
-      <div class="header-sub">DASHBOARD · 2026年11月</div>
+      <div class="header-sub" id="header-sub">DASHBOARD · 2026年11月</div>
     </div>
   </div>
   <div class="header-right">
@@ -254,7 +254,6 @@ const DEPT_CONFIG = [
       { key:'s1_recv_cum',  label:'淺一收款金額累計',   unit:'元', type:'cum', hasTarget:false, period:'month' },
       { key:'orders',       label:'訂單家數',           unit:'家', type:'new', hasTarget:false, period:'month' },
       { key:'ratio_prod',   label:'佔比產品數',         unit:'樣', type:'new', hasTarget:false, period:'month' },
-      { key:'banq_cum',     label:'88宴會口累計',       unit:'口', type:'cum', hasTarget:false, period:'none'  },
       { key:'jiuxin_cum',   label:'救心參加家數',       unit:'家', type:'cum', hasTarget:true,  period:'none'  },
       { key:'capfam_cum',   label:'回收盒蓋家數',       unit:'家', type:'cum', hasTarget:false,  period:'none'  },
       { key:'capqty_cum',   label:'回收盒蓋數量',       unit:'個', type:'cum', hasTarget:false,  period:'none'  },
@@ -283,9 +282,6 @@ const DEPT_CONFIG = [
       { key:'s2_recv_cum',       label:'淺二收款金額累計',     unit:'元', type:'cum', hasTarget:false, period:'month' },
       { key:'orders',            label:'訂單家數',             unit:'家', type:'new', hasTarget:false, period:'month' },
       { key:'ratio_prod',        label:'佔比產品數',           unit:'樣', type:'new', hasTarget:false, period:'month' },
-      { key:'banq_cum',          label:'88宴會口累計',         unit:'口', type:'cum', hasTarget:false, period:'none'  },
-      { key:'deacid_fam_cum',    label:'脫酸寧退熱貼家數',     unit:'家', type:'cum', hasTarget:true,  period:'month' },
-      { key:'deacid_box_cum',    label:'脫酸寧退熱貼盒數',     unit:'盒', type:'cum', hasTarget:true,  period:'month' },
       { key:'oa_trad_cum',       label:'OA傳統家數',           unit:'家', type:'cum', hasTarget:false, period:'none'  },
       { key:'oa_box_cum',        label:'OA傳統盒數',           unit:'盒', type:'cum', hasTarget:false, period:'none'  },
       { key:'oa_chain_cum',      label:'OA連鎖家數',           unit:'家', type:'cum', hasTarget:false, period:'none'  },
@@ -320,7 +316,6 @@ const GROUPS = {
     ['淺一收款',   [['s1_fam_cum', '家數'], ['s1_recv_cum', '金額']]],
     ['訂單',       [['orders', '訂單家數']]],
     ['佔比產品',   [['ratio_prod', '佔比產品數']]],
-    ['88宴會口',   [['banq_cum', '累計']]],
     ['救心活動',   [['jiuxin_cum', '參加家數'], ['capfam_cum', '回收盒蓋家數'], ['capqty_cum', '回收盒蓋數量']]],
     ['E視界 10 ml', [['ev_trad_cum', '傳統家數'], ['ev_box_cum', '傳統盒數'], ['ev_chain_cum', '連鎖家數']]],
     ['EX錠',       [['ex_trad_cum', '傳統家數'], ['ex_box_cum', '傳統盒數'], ['ex_chain_cum', '連鎖家數']]],
@@ -330,8 +325,6 @@ const GROUPS = {
     ['淺二收款',   [['s2_fam_cum', '家數'], ['s2_recv_cum', '金額']]],
     ['訂單',       [['orders', '訂單家數']]],
     ['佔比產品',   [['ratio_prod', '佔比產品數']]],
-    ['88宴會口',   [['banq_cum', '累計']]],
-    ['退熱貼',     [['deacid_fam_cum', '家數'], ['deacid_box_cum', '盒數']]],
     ['OA 10 ml',   [['oa_trad_cum', '傳統家數'], ['oa_box_cum', '傳統盒數'], ['oa_chain_cum', '連鎖家數']]],
   ],
 };
@@ -352,8 +345,10 @@ function getLatest(raw, name, key) {
                   .sort((a,b) => b.date.localeCompare(a.date));
   return rows.length ? (rows[0][key] || 0) : 0;
 }
+// 每日加總的項目(訂單、佔比產品)只算「最新資料那個月」,所以 12 月不會把 11 月加進來
+let CUR_MONTH = '';
 function getSum(raw, name, key) {
-  return raw.filter(r => cleanName(r.name) === cleanName(name))
+  return raw.filter(r => cleanName(r.name) === cleanName(name) && (!CUR_MONTH || String(r.date).slice(0, 2) === CUR_MONTH))
             .reduce((s,r) => s + (r[key] || 0), 0);
 }
 function getValue(raw, name, key, type) {
@@ -403,6 +398,9 @@ function renderAll() {
   // 最新日期
   const latestDate = raw.length ? raw.map(r => r.date).sort().reverse()[0] : '--';
   document.getElementById('update-time').textContent = '更新：' + latestDate;
+  // 標題月份跟著最新資料走(11 月、12 月共用這一頁)
+  CUR_MONTH = latestDate !== '--' ? latestDate.slice(0, 2) : '';
+  if (CUR_MONTH) document.getElementById('header-sub').textContent = 'DASHBOARD · 2026年' + Number(CUR_MONTH) + '月';
 
   // demo notice
   document.getElementById('demo-notice-area').innerHTML = IS_DEMO
@@ -520,7 +518,7 @@ function renderAll() {
 // ════════════════════════════════════════
 async function loadData() {
   document.getElementById('update-time').textContent = '載入中…';
-  if (!APPS_SCRIPT_URL || APPS_SCRIPT_URL === 'YOUR_APPS_SCRIPT_URL_HERE') {    DATA = FALLBACK; IS_DEMO = true;
+  if (!APPS_SCRIPT_URL || APPS_SCRIPT_URL === 'https://script.google.com/macros/s/AKfycbxQmdUfz7MhaKiixU8T5BjpE7qmReqveRaWmO4nCv5dO1mFk7fM6n8sbR2sgVlnTsKwxw/exec') {    DATA = FALLBACK; IS_DEMO = true;
     renderAll(); return;
   }
   try {
