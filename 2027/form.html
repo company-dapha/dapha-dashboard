@@ -168,6 +168,7 @@ async function loadForm() {
     if (PREVIEW) p.preview = PREVIEW;
     FORM = await api(p);
     renderForm();
+    try { const c = JSON.parse(store.get('dapha-init') || 'null'); if (c && !PREVIEW) { c.form = FORM; store.set('dapha-init', JSON.stringify(c)); } } catch (e) {}
   } catch (e) {
     $('groups').innerHTML = `<div class="card">讀取失敗：${esc(e.message)}<br><button class="ghost" type="button" id="retry">再試一次</button></div>`;
     $('retry').onclick = loadForm;
@@ -230,7 +231,7 @@ function update() {
     }
   });
 }
-$('groups').addEventListener('input', () => FORM && update());
+$('groups').addEventListener('input', e => { if (e.target.dataset) e.target.dataset.dirty = '1'; FORM && update(); });
 $('groups').addEventListener('click', e => {
   const k = e.target.dataset && e.target.dataset.fix;
   if (k) { q('data-fr', k).classList.toggle('on'); update(); }
@@ -268,6 +269,7 @@ $('form').addEventListener('submit', async e => {
       return `<div><span>${esc(f.group === f.sub ? f.sub : f.group + ' ' + f.sub)}</span><span>+${fmt(f.today)}　累計 ${fmt(nc)} ${esc(f.unit)}</span></div>`;
     }).join('');
     FORM = F;
+    try { const c = JSON.parse(store.get('dapha-init') || 'null'); if (c) { c.form = F; store.set('dapha-init', JSON.stringify(c)); } } catch (e) {}
     $('v-form').hidden = true; $('v-done').hidden = false; window.scrollTo(0, 0);
   } catch (err) {
     $('err').textContent = '沒有送出成功：' + err.message + '。請再按一次送出；一直失敗請截圖給營業部。';
@@ -304,18 +306,46 @@ function tab(which) {
 $('tab-form').addEventListener('click', () => tab('form'));
 $('tab-status').addEventListener('click', () => tab('status'));
 
+function showPeople(j) {
+  PEOPLE = j.people; TODAY = j.today;
+  $('hdate').textContent = '今天 ' + TODAY + '（' + WEEK[new Date(+TODAY.slice(0,4), +TODAY.slice(5,7)-1, +TODAY.slice(8,10)).getDay()] + '）';
+  if (PREVIEW) $('banner').innerHTML = `<div class="banner">預覽模式：顯示 ${esc(PREVIEW)} 的品項，不能送出。</div>`;
+  fillPeople(); fillDates(PREVIEW ? 1 : (j.editDays || 3));
+}
 (async function init() {
   if (!APPS_SCRIPT_URL || APPS_SCRIPT_URL === 'YOUR_APPS_SCRIPT_URL_HERE') {
     $('banner').innerHTML = '<div class="banner">⚠ 還沒設定 Apps Script 網址（form.html 第 1 個設定）。</div>';
     $('groups').innerHTML = ''; $('hdate').textContent = '尚未設定'; return;
   }
+  const saved = store.get('dapha-rep') || '';
+  // 先用上次存的畫面(馬上看得到),同時去拿最新資料;最新資料回來前不能送出
+  let cachedShown = false;
   try {
-    const j = await api({ action:'people' });
-    PEOPLE = j.people; TODAY = j.today;
-    $('hdate').textContent = '今天 ' + TODAY + '（' + WEEK[new Date(+TODAY.slice(0,4), +TODAY.slice(5,7)-1, +TODAY.slice(8,10)).getDay()] + '）';
-    if (PREVIEW) $('banner').innerHTML = `<div class="banner">預覽模式：顯示 ${esc(PREVIEW)} 的品項，不能送出。</div>`;
-    fillPeople(); fillDates(PREVIEW ? 1 : (j.editDays || 3));
-    loadForm();
+    const c = JSON.parse(store.get('dapha-init') || 'null');
+    if (c && c.people && !PREVIEW) {
+      showPeople(c);
+      if (c.form && c.form.name === saved && c.today === c.form.date) {
+        FORM = c.form; renderForm(); $('send').disabled = true;
+        $('already').textContent = '更新最新數字中…（幾秒後就能送出）';
+      } else { $('groups').innerHTML = '<div class="loading">載入中…</div>'; }
+      cachedShown = true;
+    }
+  } catch (e) {}
+  try {
+    const p = { action:'init', name: saved };
+    if (PREVIEW) p.preview = PREVIEW;
+    const j = await api(p);
+    const keepDate = cachedShown ? $('date').value : '';
+    showPeople(j);
+    store.set('dapha-init', JSON.stringify(j));
+    if (j.form && (!keepDate || keepDate === j.form.date)) {
+      const typed = {};   // 等待時已經打的數字,不要被蓋掉
+      document.querySelectorAll('input[data-k],input[data-fc]').forEach(el => { if (el.value !== '' && el.dataset.dirty) typed[el.dataset.k ? 'k:' + el.dataset.k : 'c:' + el.dataset.fc] = el.value; });
+      FORM = j.form; renderForm();
+      Object.entries(typed).forEach(([k, v]) => { const el = k[0] === 'k' ? q('data-k', k.slice(2)) : q('data-fc', k.slice(2)); if (el) el.value = v; });
+      update();
+    }
+    else loadForm();
   } catch (e) {
     $('groups').innerHTML = `<div class="card">連不上資料：${esc(e.message)}<br><button class="ghost" type="button" onclick="location.reload()">重新整理</button></div>`;
   }
