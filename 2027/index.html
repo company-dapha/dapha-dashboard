@@ -459,7 +459,7 @@ function renderAll() {
   // 區域明細(長條以全部門最高值為基準)
   document.getElementById('detail-wrap').innerHTML = `
     <div class="detail-title">${metric.label} — 區域明細</div>
-    <div class="detail-hint">${tgt ? '進度條依「' + tgt.name + '」達成率顯示' : '此指標無目標值，僅顯示累計數字'}</div>
+    <div class="detail-hint">${tgt ? '進度條依「' + esc(tgt.name) + '」達成率顯示' + (tgt.note ? '｜' + esc(tgt.note) : '') : '此指標無目標值，僅顯示累計數字'}</div>
     ${dept.regions.map(region => {
       const rowsHtml = region.names.map(name => {
         const val = vals[allNames.indexOf(name)];
