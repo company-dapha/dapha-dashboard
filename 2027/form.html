@@ -19,26 +19,32 @@ header p{margin:2px 0 10px;font-size:13px;opacity:.85}
 main{max-width:560px;margin:0 auto;padding:14px 12px 40px}
 .note{font-size:13px;color:var(--mute);margin:0 4px 10px}
 .banner{background:#fff3cd;color:#664d03;border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:12px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
-.card h2{margin:0 0 10px;font-size:17px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
-.card h2 small{font-size:13px;font-weight:400;color:var(--mute)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:10px}
+.card h2{margin:4px 0 2px;font-size:15px;display:flex;justify-content:space-between;gap:8px;align-items:baseline;color:var(--red)}
+.card h2 small{font-size:12px;font-weight:400;color:var(--mute)}
 label{display:block}
 .who{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .who span{font-size:13px;color:var(--mute);display:block;margin-bottom:4px}
-select,input[type=number]{width:100%;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:44px}
+select,input[type=number]{width:100%;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:44px}
 select:focus,input:focus,button:focus-visible{outline:3px solid color-mix(in srgb,var(--red) 45%,transparent);outline-offset:1px}
-.f{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:6px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
-.f:first-of-type{border-top:0}
-.f .name{font-weight:700}
-.f .sub{grid-column:1/-1;font-size:13px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 12px}
+.f{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:2px 10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
+.card h2 + .f{border-top:0}
+.two .rows{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 12px}
+.two .f{grid-template-columns:minmax(0,1fr);border-top:0;padding-top:4px}
+.two .f input[data-k]{order:-1}
+.two .f > div:first-child{order:-2}
+.f .name{font-weight:700;font-size:15px;line-height:1.3}
+.f .sub{font-size:12px;color:var(--mute);line-height:1.4}
 .f .sub b{color:var(--ink)}
-.f .hint{grid-column:1/-1;font-size:13px;color:var(--mute)}
-.bar{grid-column:1/-1;height:8px;background:var(--line);border-radius:4px;overflow:hidden}
-.bar i{display:block;height:100%;background:var(--red);border-radius:4px}
-.fix{background:none;border:0;color:var(--red);text-decoration:underline;padding:0;font-size:13px;cursor:pointer;min-height:24px;justify-self:start}
-.fixrow{grid-column:1/-1;display:none;gap:8px;align-items:center;font-size:13px}
-.fixrow.on{display:flex}
-.fixrow input{max-width:130px}
+.f .ro{text-align:right;font-weight:700}
+.bar{grid-column:1/-1;height:5px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:3px}
+.bar i{display:block;height:100%;background:var(--red);border-radius:3px}
+.fixrow{grid-column:1/-1;display:none;gap:8px;align-items:center;font-size:13px;color:var(--mute);padding-top:4px}
+#groups.fixmode .fixrow{display:flex}
+.fixrow input{max-width:120px;min-height:38px}
+.fixtoggle{background:none;border:0;color:var(--mute);text-decoration:underline;font-size:13px;padding:6px 4px 12px;cursor:pointer;min-height:36px}
+.sendbar{position:sticky;bottom:0;background:var(--bg);padding:8px 0 calc(8px + env(safe-area-inset-bottom));margin:0 -2px}
+.sendbar .cnt{font-size:12px;color:var(--mute);text-align:center;margin-bottom:4px}
 .send{width:100%;background:var(--red);color:#fff;border:0;border-radius:10px;font-size:18px;font-weight:700;padding:14px;min-height:52px;cursor:pointer}
 .send:disabled{opacity:.6;cursor:default}
 .err{color:var(--red);font-size:14px;margin:8px 2px 0;min-height:1em}
@@ -86,8 +92,12 @@ select:focus,input:focus,button:focus-visible{outline:3px solid color-mix(in srg
     </div>
     <form id="form" novalidate>
       <div id="groups"><div class="loading">載入中…</div></div>
-      <button class="send" id="send" type="submit" disabled>送出回填</button>
-      <p class="err" id="err" role="alert"></p>
+      <button class="fixtoggle" id="fixtoggle" type="button">累計數字跟自己記的不一樣？點這裡修正</button>
+      <div class="sendbar">
+        <p class="err" id="err" role="alert" style="margin:0 2px 6px"></p>
+        <div class="cnt" id="cnt"></div>
+        <button class="send" id="send" type="submit" disabled>送出回填</button>
+      </div>
     </form>
   </section>
 
@@ -185,29 +195,29 @@ function renderForm() {
     : '只要填「今日新增」，累計系統會自己加。';
   const groups = [];
   F.fields.forEach(f => { let g = groups.find(x => x[0] === f.group); if (!g) groups.push(g = [f.group, []]); g[1].push(f); });
+  const tline = (f, t) => t ? `<span data-tg="${esc(f.key)}"></span>` : '';
   $('groups').innerHTML = groups.map(([g, fs]) => `
-    <div class="card"><h2>${esc(g)}<small>${scopeLabel(fs[0].scope)}</small></h2>
-    ${fs.map(f => { const t = tgtOf(f.key), hasFix = f.fix !== '' && f.fix != null;
+    <div class="card${fs.length === 2 && !fs.some(f => f.readonly || tgtOf(f.key)) ? ' two' : ''}"><h2>${esc(g)}<small>${scopeLabel(fs[0].scope)}</small></h2><div class="rows">
+    ${fs.map(f => { const t = tgtOf(f.key);
       if (f.readonly) return `
       <div class="f">
-        <span class="name">${esc(f.sub)}</span><span style="text-align:right"><b>${fmt(f.cum)}</b> ${esc(f.unit)}</span>
-        <div class="sub">由營業部填寫${f.updated ? '（' + esc(f.updated.slice(5)) + ' 更新）' : '（還沒更新）'}，不用填
-          ${t ? `<span data-tg="${esc(f.key)}"></span>` : ''}</div>
+        <div><span class="name">${esc(f.sub)}</span>
+          <div class="sub">營業部填寫${f.updated ? '・' + esc(f.updated.slice(5)) + ' 更新' : '・還沒更新'} ${tline(f, t)}</div></div>
+        <span class="ro">${fmt(f.cum)} ${esc(f.unit)}</span>
         ${t ? `<div class="bar"><i data-br="${esc(f.key)}"></i></div>` : ''}
       </div>`;
       return `
       <div class="f">
-        <label class="name" for="in-${esc(f.key)}">${esc(f.sub)}</label>
-        <input id="in-${esc(f.key)}" data-k="${esc(f.key)}" type="number" inputmode="numeric" min="0" step="1" placeholder="今日新增" value="${esc(f.today)}">
-        ${f.hint ? `<div class="hint">${esc(f.hint)}</div>` : ''}
-        <div class="sub">目前累計 <b>${fmt(f.cum)}</b> ${esc(f.unit)}　→　送出後 <b data-nc="${esc(f.key)}">${fmt(f.cum)}</b> ${esc(f.unit)}
-          ${t ? `<span data-tg="${esc(f.key)}"></span>` : ''}</div>
+        <div><label class="name" for="in-${esc(f.key)}">${esc(f.sub)}</label>
+          <div class="sub">累計 <b>${fmt(f.cum)}</b> → <b data-nc="${esc(f.key)}">${fmt(f.cum)}</b> ${esc(f.unit)} ${tline(f, t)}${f.hint ? '<br>' + esc(f.hint) : ''}</div></div>
+        <input id="in-${esc(f.key)}" data-k="${esc(f.key)}" type="number" inputmode="numeric" enterkeyhint="next" min="0" step="1" placeholder="0" value="${esc(f.today)}">
         ${t ? `<div class="bar"><i data-br="${esc(f.key)}"></i></div>` : ''}
-        <button class="fix" type="button" data-fix="${esc(f.key)}">累計不對？修正</button>
-        <div class="fixrow${hasFix ? ' on' : ''}" data-fr="${esc(f.key)}"><span>正確累計</span>
-          <input data-fc="${esc(f.key)}" type="number" inputmode="numeric" min="0" placeholder="${fmt(f.cum)}" value="${hasFix ? esc(f.fix) : ''}"></div>
+        <div class="fixrow" data-fr="${esc(f.key)}"><span>正確累計</span>
+          <input data-fc="${esc(f.key)}" type="number" inputmode="numeric" min="0" placeholder="${fmt(f.cum)}" value="${f.fix !== '' && f.fix != null ? esc(f.fix) : ''}"></div>
       </div>`; }).join('')}
-    </div>`).join('');
+    </div></div>`).join('');
+  $('groups').classList.toggle('fixmode', F.fields.some(f => f.fix !== '' && f.fix != null));
+  $('fixtoggle').hidden = !!PREVIEW;
   $('send').disabled = !!PREVIEW;
   $('send').textContent = F.submitted ? '更新這天的回填' : '送出回填';
   update();
@@ -216,25 +226,31 @@ const q = (attr, k) => document.querySelector(`[${attr}="${CSS.escape(k)}"]`);
 function newCum(f) {
   if (f.readonly) return f.cum;
   const t = Number(q('data-k', f.key).value) || 0;
-  const fr = q('data-fr', f.key), fc = q('data-fc', f.key).value;
-  return fr.classList.contains('on') && fc !== '' ? Number(fc) : f.cum + t;
+  const fc = q('data-fc', f.key).value;
+  return fc !== '' ? Number(fc) : f.cum + t;
 }
 function update() {
+  const ins = FORM.fields.filter(f => !f.readonly);
+  const filled = ins.filter(f => q('data-k', f.key).value !== '').length;
+  $('cnt').textContent = PREVIEW ? '' : `已填 ${filled} / ${ins.length} 格（沒有的空著就是 0）`;
   FORM.fields.forEach(f => {
     const nc = newCum(f);
     if (!f.readonly) q('data-nc', f.key).textContent = fmt(nc);
     const t = tgtOf(f.key);
     if (t) {
       const pct = Math.round(nc / t.value * 100);
-      q('data-tg', f.key).textContent = `${t.name} ${fmt(t.value)} ${f.unit}，達成 ${pct}%`;
+      q('data-tg', f.key).textContent = `｜${t.name} ${fmt(t.value)}・達成 ${pct}%${t.note ? '（' + t.note + '）' : ''}`;
       q('data-br', f.key).style.width = Math.min(pct, 100) + '%';
     }
   });
 }
 $('groups').addEventListener('input', e => { if (e.target.dataset) e.target.dataset.dirty = '1'; FORM && update(); });
-$('groups').addEventListener('click', e => {
-  const k = e.target.dataset && e.target.dataset.fix;
-  if (k) { q('data-fr', k).classList.toggle('on'); update(); }
+$('fixtoggle').addEventListener('click', () => { $('groups').classList.toggle('fixmode'); });
+$('groups').addEventListener('keydown', e => {   // 按 Enter / 下一個 → 跳到下一格
+  if (e.key !== 'Enter' || !e.target.dataset.k) return;
+  e.preventDefault();
+  const all = [...document.querySelectorAll('input[data-k]')], i = all.indexOf(e.target);
+  if (all[i + 1]) all[i + 1].focus(); else e.target.blur();
 });
 $('rep').addEventListener('change', loadForm);
 $('date').addEventListener('change', loadForm);
@@ -249,8 +265,8 @@ $('form').addEventListener('submit', async e => {
     if (v === '') empty.push(f);
     else if (!/^\d+$/.test(v)) bad = true;
     values[f.key] = v === '' ? 0 : Number(v);
-    const on = q('data-fr', f.key).classList.contains('on'), fc = q('data-fc', f.key).value.trim();
-    if (on && fc !== '') { if (!/^\d+$/.test(fc)) bad = true; fixes[f.key] = Number(fc); }
+    const fc = q('data-fc', f.key).value.trim();
+    if (fc !== '') { if (!/^\d+$/.test(fc)) bad = true; fixes[f.key] = Number(fc); }
     else if (FORM.fields.find(x => x.key === f.key).fix !== '') fixes[f.key] = '';   // 取消原本的修正
   });
   if (bad) { $('err').textContent = '數字只能是 0 或正整數。'; return; }
