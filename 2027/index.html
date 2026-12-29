@@ -199,6 +199,33 @@ body {
 .st-tag { font-size: 0.8rem; border-radius: 999px; padding: 2px 10px; border: 1px solid #ccc; white-space: nowrap; }
 .st-y { background: #222; color: #fff; border-color: #222; }
 .st-n { border-style: dashed; color: #888; }
+/* 每日進度 */
+.dp-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin: 4px 0 12px; }
+.dp-seg { display:inline-flex; border:1px solid #c0152a; border-radius:8px; overflow:hidden; }
+.dp-seg button { border:0; background:#fff; color:#c0152a; padding:8px 14px; font:inherit; cursor:pointer; min-height:40px; }
+.dp-seg button.on { background:#c0152a; color:#fff; font-weight:700; }
+.dp-bar select { font:inherit; font-size:15px; padding:7px 10px; border:1px solid #ccc; border-radius:8px; min-height:40px; background:#fff; }
+.dp-copy { border:1px solid #ccc; background:#fff; border-radius:8px; padding:8px 12px; font:inherit; cursor:pointer; min-height:40px; margin-left:auto; }
+.dp-scroll { overflow-x:auto; border:1px solid #e5e5e5; border-radius:10px; background:#fff; }
+.dp { border-collapse:collapse; width:100%; font-size:14px; white-space:nowrap; }
+.dp th, .dp td { border-bottom:1px solid #eee; padding:7px 10px; text-align:right; }
+.dp th { background:#f5f5f5; font-weight:700; font-size:12px; line-height:1.3; vertical-align:bottom; position:sticky; top:0; }
+.dp th small { display:block; font-weight:400; color:#888; }
+.dp td:first-child, .dp th:first-child { text-align:left; position:sticky; left:0; background:#fff; z-index:1; border-right:1px solid #eee; }
+.dp th:first-child { background:#f5f5f5; z-index:2; }
+.dp td.st { text-align:center; }
+.dp tr.reg td { background:#fafafa; color:#888; font-size:12px; font-weight:700; text-align:left; }
+.dp tr.tot td { font-weight:700; border-top:2px solid #333; background:#fff; }
+.dp td.zero { color:#bbb; }
+.dp td.miss { color:#aaa; text-align:center; }
+.dp-note { font-size:12px; color:#888; margin:8px 2px 0; }
+@media (max-width: 600px) {
+  .header { height:auto; flex-wrap:wrap; padding:8px 14px; gap:6px; }
+  .header-right { width:100%; justify-content:space-between; gap:8px; }
+  .header-right span { white-space:nowrap; }
+  .refresh-btn { white-space:nowrap; }
+}
+@media print { .dp-bar select, .dp-copy, .dp-seg { border-color:#000; } .dp-scroll { overflow:visible; } }
 </style>
 </head>
 <body>
@@ -223,7 +250,7 @@ body {
 <div class="dept-tabs">
   <div class="dept-tab active" onclick="switchDept(0,this)">淺一部</div>
   <div class="dept-tab"       onclick="switchDept(1,this)">淺二部</div>
-  <div class="dept-tab"       onclick="switchDept(2,this)">今日回報狀況</div>
+  <div class="dept-tab"       onclick="switchDept(2,this)">每日進度</div>
 </div>
 
 <!-- Metric Tabs -->
@@ -295,11 +322,12 @@ function buildDemo() {
   DEPTS.forEach(d => {
     const raw = [];
     d.regions.flatMap(r => r.names).forEach((name, i) => {
-      const row = { date:'01/02', month:YEAR + '/01', name };
+      const row = { date:'01/02', month:YEAR + '/01', name, t:'18:0' + (i % 10), n:{} };
       baseMetrics(d).concat(DEMO_CONFIG).forEach((m, j) => {
         row[m.key] = m.unit === '元' ? ((i + j) % 4 === 0 ? 20000 : 0) : (i * 3 + j * 5) % 11;
+        row.n[m.key] = m.unit === '元' ? ((i + j) % 4 === 0 ? 20000 : 0) : (i + j) % 3;
       });
-      raw.push(row);
+      if (i % 4 !== 3) raw.push(row);
     });
     out[d.dataKey] = { raw, targets:[] };
   });
@@ -383,7 +411,7 @@ function renderAll() {
     .map(mo => `<option value="${mo}"${mo === SEL ? ' selected' : ''}>${mo.slice(0, 4)}年${Number(mo.slice(5))}月</option>`).join('');
   document.getElementById('header-sub').textContent = 'DASHBOARD · ' + SEL.slice(0, 4) + '年' + Number(SEL.slice(5)) + '月';
 
-  if (currentDept === 2) { renderStatus(); return; }
+  if (currentDept === 2) { renderDaily(); return; }
   document.getElementById('month-sel').style.visibility = '';
   const dept    = DEPTS[currentDept];
   const dk      = dept.dataKey;
@@ -484,31 +512,106 @@ function renderAll() {
     }).join('')}`;
 }
 
-// 今日回報狀況:兩個部門,誰填了(✓ 時間)、誰還沒填(虛線框「未填」,黑白列印也分得出來)
-function renderStatus() {
-  document.getElementById('month-sel').style.visibility = 'hidden';
-  document.getElementById('header-sub').textContent = 'DASHBOARD · 今日回報狀況 ' + (DATA.today || '');
-  document.getElementById('update-time').textContent = '今天：' + (DATA.today || '--').slice(5);
-  document.getElementById('demo-notice-area').innerHTML = IS_DEMO
-    ? '<div class="demo-notice">⚠ 目前顯示示範資料，請填入 APPS_SCRIPT_URL 後重新部署</div>' : '';
+// ════════════════════════════════════════
+// 每日進度:① 依日期(選一天,看全部業務當天新增) ② 依業務(選一人,看這個月每天新增)
+//   欄位跟著「欄位設定」走;營業部填寫的項目沒有每日數字,不列入
+//   黑白列印:未填寫「未填」,不靠顏色
+// ════════════════════════════════════════
+let DP = { mode:'date', team:'s1', date:'', name:'' };
+const WEEK = '日一二三四五六';
+const wd = md => { const d = new Date(+YEAR, +md.slice(0,2) - 1, +md.slice(3,5)); return WEEK[d.getDay()]; };
+function dpCols(d) {   // 這個月要列的欄位(業務有填的)
+  return metricsFor(d).filter(m => !m.manual);
+}
+function dpDays(team) {   // 這個月有人回報過的日子 + 今天(這個月的話)
+  const set = new Set((DATA[team].raw || []).filter(r => r.month === SEL).map(r => r.date));
+  const t = DATA.today || '';
+  if (t.slice(0, 7) === SEL) set.add(t.slice(5));
+  return [...set].sort();
+}
+function dpRow(team, name, md) {
+  return (DATA[team].raw || []).find(r => r.month === SEL && r.date === md && cleanName(r.name) === cleanName(name));
+}
+function dpCell(v, unit) {
+  if (v == null) return '<td class="miss">—</td>';
+  return `<td class="${v ? '' : 'zero'}">${Number(v).toLocaleString()}</td>`;   // 每日表格顯示完整數字
+}
+function dpHead(first, cols, extra) {
+  return `<tr><th>${first}</th>${extra || ''}${cols.map(m => `<th>${esc(m.group === m.sub ? m.sub : m.group)}${m.group === m.sub ? '' : '<small>' + esc(m.sub) + '</small>'}</th>`).join('')}</tr>`;
+}
+let DP_TEXT = '';   // 複製用(Tab 分隔,貼到 Excel 會分欄)
+function renderDaily() {
+  document.getElementById('month-sel').style.visibility = '';
   document.getElementById('metric-tabs').innerHTML = '';
   document.getElementById('sub-tabs').innerHTML = '';
-  const cards = [], blocks = [];
-  DEPTS.forEach(d => {
-    const names = d.regions.flatMap(r => r.names), rep = (DATA.reported || {})[d.dataKey] || {};
-    const yes = names.filter(n => rep[n]).length;
-    cards.push(`<div class="summary-card"><div class="card-label">${d.name} 已回報</div><div class="card-num">${yes} / ${names.length}</div><div class="card-unit">人</div></div>`,
-               `<div class="summary-card"><div class="card-label">${d.name} 未填</div><div class="card-num">${names.length - yes}</div><div class="card-name">${names.filter(n => !rep[n]).map(esc).join('、') || '全部完成'}</div></div>`);
-    blocks.push(`<div class="detail-title">${d.name}</div>` + d.regions.map(region => `
-      <div class="region-block">
-        <div class="region-label"><div class="region-bar"></div><span class="region-name">${esc(region.label)}</span></div>
-        ${region.names.map(n => `<div class="rep-row"><span class="rep-name">${esc(n)}</span><div style="flex:1"></div>
-          ${rep[n] ? `<span class="st-tag st-y">✓ 已回報 ${esc(rep[n])}</span>` : `<span class="st-tag st-n">未填</span>`}</div>`).join('')}
-      </div>`).join(''));
-  });
-  document.getElementById('summary-cards').style.setProperty('--n', 4);
-  document.getElementById('summary-cards').innerHTML = cards.join('');
-  document.getElementById('detail-wrap').innerHTML = blocks.join('<div style="height:18px"></div>');
+  document.getElementById('demo-notice-area').innerHTML = IS_DEMO
+    ? '<div class="demo-notice">⚠ 目前顯示示範資料，請填入 APPS_SCRIPT_URL 後重新部署</div>' : '';
+  const d = DEPTS.find(x => x.dataKey === DP.team), team = d.dataKey;
+  const cols = dpCols(d), names = d.regions.flatMap(r => r.names);
+  const days = dpDays(team);
+  if (!DP.date || days.indexOf(DP.date) < 0) DP.date = days[days.length - 1] || '';
+  if (!DP.name || names.indexOf(DP.name) < 0) DP.name = names[0] || '';
+  const label = m => m.group === m.sub ? m.sub : m.group + ' ' + m.sub;
+  let cards = '', table = '', text = [];
+
+  if (DP.mode === 'date') {
+    const md = DP.date;
+    document.getElementById('header-sub').textContent = `DASHBOARD · 每日進度 ${SEL.slice(0,4)}/${md}${md ? '（' + wd(md) + '）' : ''}`;
+    document.getElementById('update-time').textContent = '今天：' + (DATA.today || '--').slice(5);
+    const rows = names.map(n => ({ n, r: md ? dpRow(team, n, md) : null }));
+    const yes = rows.filter(x => x.r).length;
+    cards = `<div class="summary-card"><div class="card-label">${d.name} 已回報</div><div class="card-num">${yes} / ${names.length}</div><div class="card-unit">人</div></div>
+      <div class="summary-card"><div class="card-label">未填</div><div class="card-num">${names.length - yes}</div><div class="card-name">${rows.filter(x => !x.r).map(x => esc(x.n)).join('、') || '全部完成'}</div></div>`;
+    text.push(['業務', '回報'].concat(cols.map(label)).join('\t'));
+    table = `<table class="dp"><thead>${dpHead('業務', cols, '<th>回報</th>')}</thead><tbody>` +
+      d.regions.map(reg => `<tr class="reg"><td colspan="${cols.length + 2}">${esc(reg.label)}</td></tr>` + reg.names.map(n => {
+        const r = dpRow(team, n, md);
+        text.push([n, r ? '✓ ' + (r.t || '') : '未填'].concat(cols.map(m => r ? (r.n || {})[m.key] ?? '' : '')).join('\t'));
+        return `<tr><td>${esc(n)}</td><td class="st">${r ? '<span class="st-tag st-y">✓ ' + esc(r.t || '') + '</span>' : '<span class="st-tag st-n">未填</span>'}</td>` +
+          cols.map(m => dpCell(r ? ((r.n || {})[m.key] ?? 0) : null, m.unit)).join('') + '</tr>';
+      }).join('')).join('') +
+      `<tr class="tot"><td>合計</td><td class="st">${yes} 人</td>${cols.map(m => { const v = rows.reduce((a, x) => a + (x.r ? Number((x.r.n || {})[m.key]) || 0 : 0), 0); return dpCell(v, m.unit); }).join('')}</tr></tbody></table>`;
+    text.push(['合計', yes + ' 人'].concat(cols.map(m => rows.reduce((a, x) => a + (x.r ? Number((x.r.n || {})[m.key]) || 0 : 0), 0))).join('\t'));
+  } else {
+    const n = DP.name;
+    document.getElementById('header-sub').textContent = `DASHBOARD · 每日進度 ${n}・${SEL.slice(0,4)}年${Number(SEL.slice(5))}月`;
+    document.getElementById('update-time').textContent = '今天：' + (DATA.today || '--').slice(5);
+    const list = days.map(md => ({ md, r: dpRow(team, n, md) }));
+    const yes = list.filter(x => x.r).length;
+    cards = `<div class="summary-card"><div class="card-label">${esc(n)} 本月回報</div><div class="card-num">${yes} / ${days.length}</div><div class="card-unit">天（以部門有人回報的日子計）</div></div>
+      <div class="summary-card"><div class="card-label">未填的日子</div><div class="card-num">${days.length - yes}</div><div class="card-name">${list.filter(x => !x.r).map(x => x.md).join('、') || '全部完成'}</div></div>`;
+    text.push(['日期'].concat(cols.map(label)).join('\t'));
+    const sums = cols.map(m => list.reduce((a, x) => a + (x.r ? Number((x.r.n || {})[m.key]) || 0 : 0), 0));
+    const cum = cols.map(m => getValue(DATA[team].raw || [], n, m));
+    table = `<table class="dp"><thead>${dpHead('日期', cols)}</thead><tbody>` +
+      list.map(x => {
+        text.push([x.md + (x.r ? '' : ' 未填')].concat(cols.map(m => x.r ? (x.r.n || {})[m.key] ?? '' : '')).join('\t'));
+        return `<tr><td>${x.md}（${wd(x.md)}）${x.r ? '' : ' <span class="st-tag st-n">未填</span>'}</td>` + cols.map(m => dpCell(x.r ? ((x.r.n || {})[m.key] ?? 0) : null, m.unit)).join('') + '</tr>';
+      }).join('') +
+      `<tr class="tot"><td>本月新增合計</td>${sums.map((v, i) => dpCell(v, cols[i].unit)).join('')}</tr>` +
+      `<tr class="tot" style="border-top:0"><td>目前累計</td>${cum.map((v, i) => dpCell(v, cols[i].unit)).join('')}</tr></tbody></table>`;
+    text.push(['本月新增合計'].concat(sums).join('\t'), ['目前累計'].concat(cum).join('\t'));
+  }
+  DP_TEXT = text.join('\n');
+  document.getElementById('summary-cards').style.setProperty('--n', 2);
+  document.getElementById('summary-cards').innerHTML = cards;
+  const pick = DP.mode === 'date'
+    ? `<select onchange="DP.date=this.value;renderDaily()" aria-label="日期">${days.slice().reverse().map(md => `<option value="${md}"${md === DP.date ? ' selected' : ''}>${md}（${wd(md)}）${(DATA.today || '').slice(5) === md ? ' 今天' : ''}</option>`).join('') || '<option>這個月還沒有資料</option>'}</select>`
+    : `<select onchange="DP.name=this.value;renderDaily()" aria-label="業務">${names.map(x => `<option${x === DP.name ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
+  document.getElementById('detail-wrap').innerHTML = `
+    <div class="dp-bar">
+      <div class="dp-seg"><button class="${DP.mode === 'date' ? 'on' : ''}" onclick="DP.mode='date';renderDaily()">依日期</button><button class="${DP.mode === 'rep' ? 'on' : ''}" onclick="DP.mode='rep';renderDaily()">依業務</button></div>
+      <div class="dp-seg">${DEPTS.map(x => `<button class="${x.dataKey === DP.team ? 'on' : ''}" onclick="DP.team='${x.dataKey}';renderDaily()">${x.name}</button>`).join('')}</div>
+      ${pick}
+      <button class="dp-copy" onclick="copyDaily(this)">複製表格</button>
+    </div>
+    <div class="dp-scroll">${table}</div>
+    <p class="dp-note">表格裡是「當天新增」的數字；— 表示那天沒有回報。營業部填寫的項目（例如開春銷售金額）沒有每日數字，請看${d.name}分頁。複製後可以直接貼到 Excel 或 LINE。</p>`;
+}
+async function copyDaily(btn) {
+  try { await navigator.clipboard.writeText(DP_TEXT); btn.textContent = '已複製 ✓'; }
+  catch (e) { btn.textContent = '無法複製'; }
+  setTimeout(() => { btn.textContent = '複製表格'; }, 1500);
 }
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
