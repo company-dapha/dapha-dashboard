@@ -214,7 +214,8 @@ body {
 .dp td:first-child, .dp th:first-child { text-align:left; position:sticky; left:0; background:#fff; z-index:1; border-right:1px solid #eee; }
 .dp th:first-child { background:#f5f5f5; z-index:2; }
 .dp td.st { text-align:center; }
-.dp tr.reg td { background:#fafafa; color:#888; font-size:12px; font-weight:700; text-align:left; }
+.dp tr.reg td span { position:sticky; left:10px; }
+.dp tr.reg td { position:static !important; background:#fafafa; color:#888; font-size:12px; font-weight:700; text-align:left; }
 .dp tr.tot td { font-weight:700; border-top:2px solid #333; background:#fff; }
 .dp td.zero { color:#bbb; }
 .dp td.miss { color:#aaa; text-align:center; }
@@ -564,7 +565,7 @@ function renderDaily() {
       <div class="summary-card"><div class="card-label">未填</div><div class="card-num">${names.length - yes}</div><div class="card-name">${rows.filter(x => !x.r).map(x => esc(x.n)).join('、') || '全部完成'}</div></div>`;
     text.push(['業務', '回報'].concat(cols.map(label)).join('\t'));
     table = `<table class="dp"><thead>${dpHead('業務', cols, '<th>回報</th>')}</thead><tbody>` +
-      d.regions.map(reg => `<tr class="reg"><td colspan="${cols.length + 2}">${esc(reg.label)}</td></tr>` + reg.names.map(n => {
+      d.regions.map(reg => `<tr class="reg"><td colspan="${cols.length + 2}"><span>${esc(reg.label)}</span></td></tr>` + reg.names.map(n => {
         const r = dpRow(team, n, md);
         text.push([n, r ? '✓ ' + (r.t || '') : '未填'].concat(cols.map(m => r ? (r.n || {})[m.key] ?? '' : '')).join('\t'));
         return `<tr><td>${esc(n)}</td><td class="st">${r ? '<span class="st-tag st-y">✓ ' + esc(r.t || '') + '</span>' : '<span class="st-tag st-n">未填</span>'}</td>` +
